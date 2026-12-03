@@ -1,5 +1,13 @@
 # EliteAxis Global Engine
 
+<p align="center">
+  <img src="https://tanvirsparklegifts.github.io/assets/eliteaxis-global-logo.svg" alt="EliteAxis Global logo" width="150">
+</p>
+
+<p align="center">
+  <a href="https://tanvirsparklegifts.github.io/">EliteAxis Global portfolio</a> · <a href="https://github.com/tanvirsparklegifts">GitHub profile</a>
+</p>
+
 **Python / FastAPI backend foundation for the EliteAxis digital product ecosystem**
 
 [![Python CI](https://github.com/tanvirsparklegifts/elite-axis-engine/actions/workflows/python-ci.yml/badge.svg)](https://github.com/tanvirsparklegifts/elite-axis-engine/actions/workflows/python-ci.yml)
