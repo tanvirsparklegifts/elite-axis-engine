@@ -34,6 +34,7 @@ def statement_db():
         with psycopg.connect(dsn) as conn:
             conn.execute(UP_001)
             conn.execute(UP_002)
+            conn.execute(UP_003)
         yield dsn
     finally:
         with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
