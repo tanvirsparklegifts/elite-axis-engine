@@ -18,10 +18,10 @@ Important constraints and verification gates:
 - Merchant products are reviewed individually; the merchant must have its own website/app and integrate PAYJN.
 - The partner must not receive, hold, or forward merchant/customer funds.
 - Production API host, credentials, and official schema are provided privately after merchant onboarding; public examples are explicitly illustrative, not production API contracts.
-- The website's statements are vendor claims, not independent confirmation of licensing or local regulatory permissions. Before any referral or implementation, request the contracting legal entity, relevant licenses/regulated-entity relationships for Bangladesh routes, settlement flow, safeguarding/complaints responsibilities, AML/KYC allocation, data processing terms, API security specification, sandbox access, SLA, refund/dispute handling, and written partner agreement.
+- The website's statements are vendor claims, not independent confirmation of licensing or local regulatory permissions. Its public terms describe third-party upstream processing but do not identify the contracting legal entity or name Bangladesh-specific regulated partners/licence details. This is a material due-diligence gap. Before any referral or implementation, request the contracting legal entity and registration details, relevant licenses/regulated-entity relationships for Bangladesh routes, settlement flow, safeguarding/complaints responsibilities, AML/KYC allocation, data processing terms, API security specification, sandbox access, SLA, refund/dispute handling, and written partner agreement.
 - Do not work with prohibited or unclear merchant categories. Require documented merchant business model and provider approval.
 
-**Assessment:** Strongest immediate geographic fit for a Bangladesh-local payment integration conversation, but only a candidate pending due diligence and actual merchant pipeline.
+**Assessment:** Strongest immediate geographic fit for a Bangladesh-local payment integration conversation, but only a candidate pending due diligence and actual merchant pipeline. Do not sign, refer a merchant, publish a partner claim, or build against production endpoints until the legal entity, regulatory chain, settlement path, and written agreement are independently checked.
 
 ## Priority 2 — 2Checkout / Verifone: global checkout and subscriptions
 
