@@ -4,10 +4,11 @@ from __future__ import annotations
 import re
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
+from app.core.login_rate_limit import login_rate_limiter
 from app.core.security import create_tenant_access_token
 from app.identity.repository import PostgresIdentityRepository
 
@@ -30,10 +31,21 @@ class TenantLoginResponse(BaseModel):
 
 
 @router.post("/token", response_model=TenantLoginResponse)
-async def issue_tenant_token(request: TenantLoginRequest) -> TenantLoginResponse:
-    email = request.email.strip().lower()
+async def issue_tenant_token(
+    request: Request, payload: TenantLoginRequest
+) -> TenantLoginResponse:
+    email = payload.email.strip().lower()
     if not _EMAIL_RE.fullmatch(email):
         raise HTTPException(status_code=422, detail="A valid email address is required")
+
+    # Do not trust X-Forwarded-For or other client-controlled forwarding headers.
+    source_ip = request.client.host if request.client else "unknown"
+    if not login_rate_limiter.allow(source_ip, email):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts. Please try again later.",
+        )
+
     if not settings.DATABASE_URL:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -41,9 +53,9 @@ async def issue_tenant_token(request: TenantLoginRequest) -> TenantLoginResponse
         )
     try:
         identity = await PostgresIdentityRepository(settings.DATABASE_URL).authenticate(
-            tenant_id=request.tenant_id,
+            tenant_id=payload.tenant_id,
             email=email,
-            password=request.password,
+            password=payload.password,
         )
     except Exception as exc:
         # Do not expose database or driver details to the caller.
@@ -62,7 +74,7 @@ async def issue_tenant_token(request: TenantLoginRequest) -> TenantLoginResponse
     user_id, roles = identity
     token = create_tenant_access_token(
         subject=str(user_id),
-        tenant_id=request.tenant_id,
+        tenant_id=payload.tenant_id,
         roles=roles,
     )
     return TenantLoginResponse(access_token=token, expires_in=900)
