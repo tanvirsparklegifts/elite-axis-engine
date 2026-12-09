@@ -15,7 +15,7 @@ ALTER TABLE payment_transactions DROP COLUMN IF EXISTS provider_occurred_at;
 -- Version 001 used a global uniqueness scope. Version 003 permits the same
 -- provider reference in separate tenants, so refuse rollback rather than fail
 -- with an opaque unique-index error or discard/merge transaction records.
-DO $
+DO $guard$
 BEGIN
     IF EXISTS (
         SELECT 1
@@ -29,7 +29,7 @@ BEGIN
             'cannot roll back migration 003: provider transaction references collide across tenants';
     END IF;
 END;
-$;
+$guard$;
 
 DROP INDEX IF EXISTS payment_transactions_provider_ref_uq;
 CREATE UNIQUE INDEX payment_transactions_provider_ref_uq
