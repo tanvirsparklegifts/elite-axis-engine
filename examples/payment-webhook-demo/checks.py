@@ -8,6 +8,7 @@ os.environ["DEMO_WEBHOOK_SECRET"] = SECRET
 
 from fastapi.testclient import TestClient
 
+import app as app_module
 from app import app, order_payment_states, processed_event_ids
 
 client = TestClient(app)
@@ -55,4 +56,22 @@ def test_rejects_unsupported_payment_status():
     payload = {"event_id": "evt_2", "order_id": "ord_2", "payment_status": "refunded-ish"}
     body, headers = signed_headers(payload)
     response = client.post("/webhooks/mock-provider", content=body, headers=headers)
+    assert response.status_code == 400
+
+
+
+def test_returns_service_unavailable_when_secret_missing(monkeypatch):
+    monkeypatch.setattr(app_module, "WEBHOOK_SECRET", None)
+    response = client.post("/webhooks/mock-provider", content=b"{}")
+    assert response.status_code == 503
+
+
+def test_rejects_non_object_json_payload():
+    body = b'["not", "an", "object"]'
+    digest = hmac.new(SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    response = client.post(
+        "/webhooks/mock-provider",
+        content=body,
+        headers={"Content-Type": "application/json", "X-Demo-Signature": f"sha256={digest}"},
+    )
     assert response.status_code == 400
