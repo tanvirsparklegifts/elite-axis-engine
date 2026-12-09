@@ -135,7 +135,7 @@ def test_skip_locked_claims_are_exclusive_and_lease_owner_is_enforced(pg_schema)
             SELECT id FROM webhook_outbox
             WHERE delivery_status = 'pending' AND available_at <= now()
             ORDER BY created_at, id
-            FOR UPDATE SKIP LOCKED LIMIT 1
+            LIMIT 1 FOR UPDATE SKIP LOCKED
             """
         ).fetchone()
         assert claimed[0] == message_id
@@ -145,7 +145,7 @@ def test_skip_locked_claims_are_exclusive_and_lease_owner_is_enforced(pg_schema)
             SELECT id FROM webhook_outbox
             WHERE delivery_status = 'pending' AND available_at <= now()
             ORDER BY created_at, id
-            FOR UPDATE SKIP LOCKED LIMIT 1
+            LIMIT 1 FOR UPDATE SKIP LOCKED
             """
         ).fetchone()
         assert second_claim is None
