@@ -58,7 +58,7 @@ PYTHONPATH=. python -m pytest -q
 
 Tests use test-only secrets injected by the fixture. Never reuse those values outside the test suite.
 
-See [docs/architecture.md](docs/architecture.md) for the current component boundary, configuration flow, limitations, and engineering milestones.
+See [docs/architecture.md](docs/architecture.md) for the current component boundary, configuration flow, limitations, and engineering milestones.\n\nSee [the Payment Integration Partner Kit](docs/partnerships/payment-integration-partner-kit.md) for EliteAxis Global's technical integration scope, sandbox evidence, partner targets, and application safeguards.
 
 ## Configuration and security
 
