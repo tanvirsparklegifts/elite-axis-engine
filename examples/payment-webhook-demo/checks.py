@@ -100,17 +100,18 @@ def test_rejects_regressive_transition_and_rolls_back_event():
 
     stale = {"event_id": "evt_stale", "order_id": "ord_terminal", "payment_status": "processing"}
     stale_body, stale_headers = signed_headers(stale)
-    rejected = client.post("/webhooks/mock-provider", content=stale_body, headers=stale_headers)
-    assert rejected.status_code == 409
+    ignored = client.post("/webhooks/mock-provider", content=stale_body, headers=stale_headers)
+    assert ignored.status_code == 200
+    assert ignored.json()["ignored"] is True
     assert client.get("/demo/orders/ord_terminal").json()["payment_status"] == "paid"
 
-    # The rejected event was rolled back and is not incorrectly marked as processed.
+    # The signed stale event is durably recorded to prevent provider retry loops.
     with sqlite3.connect(os.environ["DEMO_DB_PATH"]) as connection:
         count = connection.execute(
             "SELECT COUNT(*) FROM processed_webhook_events WHERE event_id = ?",
             ("evt_stale",),
         ).fetchone()[0]
-    assert count == 0
+    assert count == 1
 
 
 def test_rejects_blank_event_identifier():
