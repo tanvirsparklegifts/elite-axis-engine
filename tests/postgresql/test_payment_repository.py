@@ -80,6 +80,34 @@ def test_accept_webhook_is_atomic_and_duplicate_safe(payment_db):
     assert row[0] == "payment.webhook.received"
     assert row[1] == {"inbox_id": str(first.inbox_id)}
 
+    from app.payments.postgres_repository import TenantBoundaryViolation, WebhookConflictError
+
+    other_tenant = WebhookEnvelope(
+        tenant_id=uuid.uuid4(),
+        provider=event.provider,
+        provider_account_ref=event.provider_account_ref,
+        environment=event.environment,
+        provider_event_id=event.provider_event_id,
+        event_type=event.event_type,
+        payload=event.payload,
+        payload_sha256=event.payload_sha256,
+    )
+    with pytest.raises(TenantBoundaryViolation):
+        asyncio.run(repository.accept_webhook(other_tenant))
+
+    altered_payload = WebhookEnvelope(
+        tenant_id=event.tenant_id,
+        provider=event.provider,
+        provider_account_ref=event.provider_account_ref,
+        environment=event.environment,
+        provider_event_id=event.provider_event_id,
+        event_type=event.event_type,
+        payload={"event": "tampered"},
+        payload_sha256="b" * 64,
+    )
+    with pytest.raises(WebhookConflictError):
+        asyncio.run(repository.accept_webhook(altered_payload))
+
 
 async def _accept_twice(repository, event):
     import asyncio
