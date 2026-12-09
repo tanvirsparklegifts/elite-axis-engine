@@ -38,3 +38,12 @@ def test_openapi_schema_is_available(client):
     response = client.get(f"{settings.API_V1_STR}/openapi.json")
     assert response.status_code == 200
     assert response.json()["info"]["title"] == settings.PROJECT_NAME
+
+
+def test_startup_rejects_missing_or_weak_runtime_secrets(monkeypatch):
+    monkeypatch.setattr(settings, "SECRET_KEY", "too-short")
+    monkeypatch.setattr(settings, "VAULT_ENCRYPTION_KEY", "another-too-short")
+
+    with pytest.raises(ValueError, match="SECRET_KEY"):
+        with TestClient(app):
+            pass
