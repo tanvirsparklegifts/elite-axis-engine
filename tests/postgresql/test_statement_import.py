@@ -239,3 +239,56 @@ unmatched,payment,succeeded,100,BDT,2026-12-09T10:00:00Z
         ("open", "investigating"), ("investigating", "resolved")
     ]
     assert all(row[2] == actor_id for row in history)
+
+
+
+def test_same_statement_cannot_be_reimported_with_different_coverage_metadata(statement_db):
+    dsn = statement_db
+    tenant_id = uuid.uuid4()
+    csv = b"""provider_transaction_id,transaction_type,transaction_status,amount_minor,currency,occurred_at
+coverage-tx,payment,succeeded,100,BDT,2026-12-09T10:00:00Z
+"""
+    repo = PostgresStatementRepository(dsn)
+    common = dict(
+        tenant_id=tenant_id, provider="sample_psp", provider_account_ref="merchant-01",
+        environment="sandbox", source_filename="same.csv", statement=parse_statement_csv(csv),
+    )
+    first = asyncio.run(repo.import_and_reconcile(**common))
+    assert first.duplicate is False
+    with pytest.raises(ValueError, match="different coverage metadata"):
+        asyncio.run(repo.import_and_reconcile(
+            **common,
+            period_start=__import__("datetime").datetime.fromisoformat("2026-12-09T00:00:00+00:00"),
+            period_end=__import__("datetime").datetime.fromisoformat("2026-12-10T00:00:00+00:00"),
+            period_complete=True,
+        ))
+
+
+def test_provider_transaction_reference_is_unique_per_tenant(statement_db):
+    dsn = statement_db
+    tenant_a, tenant_b = uuid.uuid4(), uuid.uuid4()
+    order_a, order_b = uuid.uuid4(), uuid.uuid4()
+    with psycopg.connect(dsn) as conn:
+        for tenant, order, ref in (
+            (tenant_a, order_a, "tenant-a-order"),
+            (tenant_b, order_b, "tenant-b-order"),
+        ):
+            conn.execute(
+                """INSERT INTO payment_orders
+                   (id, tenant_id, merchant_order_ref, currency, amount_minor, payment_status)
+                   VALUES (%s, %s, %s, 'BDT', 50, 'paid')""",
+                (order, tenant, ref),
+            )
+        for tenant, order in ((tenant_a, order_a), (tenant_b, order_b)):
+            conn.execute(
+                """INSERT INTO payment_transactions
+                   (id, tenant_id, order_id, provider, provider_account_ref, environment,
+                    provider_transaction_id, transaction_type, transaction_status, amount_minor, currency)
+                   VALUES (%s, %s, %s, 'sample_psp', 'merchant-01', 'sandbox',
+                           'same-provider-ref', 'payment', 'succeeded', 50, 'BDT')""",
+                (uuid.uuid4(), tenant, order),
+            )
+        count = conn.execute(
+            "SELECT count(*) FROM payment_transactions WHERE provider_transaction_id = 'same-provider-ref'"
+        ).fetchone()[0]
+    assert count == 2
