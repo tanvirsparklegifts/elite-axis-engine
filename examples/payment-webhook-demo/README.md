@@ -1,0 +1,46 @@
+# EliteAxis Payment Webhook Demo
+
+A sandbox-only FastAPI example demonstrating:
+
+- HMAC-SHA256 verification against the exact raw request body.
+- Constant-time digest comparison.
+- Event-ID idempotency for duplicate webhook deliveries.
+- A minimal order payment-state lookup endpoint.
+- Tests for invalid signatures, successful events, and duplicate delivery.
+
+## Run locally
+
+From this directory:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install fastapi uvicorn pytest httpx
+export DEMO_WEBHOOK_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+uvicorn app:app --reload
+```
+
+Run tests:
+
+```pytest -q
+```
+
+The test module uses the documented local demo secret. For a manual request, compute
+`X-Demo-Signature: sha256=<hex HMAC-SHA256 of the exact raw body>`.
+
+## Important production requirements
+
+This is a teaching/demo implementation, not a production payment integration.
+
+Before production use:
+
+1. Implement the exact signature scheme, timestamp tolerance, and header parsing required by the selected provider's official documentation.
+2. Store webhook events in a durable database with a unique constraint on provider + event ID.
+3. Atomically persist the event and update the order, or use a transactional inbox/outbox pattern.
+4. Acknowledge quickly only after durable acceptance; process downstream work asynchronously.
+5. Add bounded retries, exponential backoff, dead-letter handling, replay protection, and operational alerting.
+6. Validate event schemas and allowed state transitions; never trust client-supplied payment status.
+7. Reconcile orders against the provider's authenticated API when appropriate.
+8. Add authentication, rate limiting, structured audit logs, secret rotation, monitoring, and provider-specific integration tests.
+
+The in-memory idempotency set is lost on restart and is unsafe across multiple workers. The demo does not create charges, collect credentials, store card data, or receive/hold funds. All real transactions must remain directly between the merchant and its authorized payment provider.
