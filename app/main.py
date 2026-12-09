@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 
 from app.core.config import settings
+from app.api.auth import router as auth_router
 
 
 @asynccontextmanager
@@ -20,6 +21,9 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     lifespan=lifespan,
 )
+
+
+app.include_router(auth_router, prefix=settings.API_V1_STR)
 
 
 @app.get("/")
