@@ -60,6 +60,15 @@ Successful response contains a 15-minute bearer access token. The token is issue
 
 The JWT includes issuer, audience, expiry, subject (user UUID), tenant UUID, and the server-stored role. The login request cannot choose its own role.
 
+## Authenticated reconciliation API
+
+- `GET /api/v1/reconciliation/mismatches` — requires a valid tenant bearer token. Optional `resolution_status` and `limit` filters are supported. Tenant scope is derived exclusively from the verified token.
+- `PATCH /api/v1/reconciliation/mismatches/{mismatch_id}/resolution` — requires `tenant_admin` or `payment_operator`. The actor UUID comes from the token subject. The request cannot supply a tenant ID or actor ID.
+- `payment_viewer` may list mismatches but cannot change their status.
+- The API delegates to the existing PostgreSQL repository, which enforces tenant-scoped reads/updates and append-only resolution history.
+
+These routes expose mismatch review only. They do not change payment status, initiate refunds, settle transactions, or move funds.
+
 ## Important operational controls still required
 
 Before exposing this endpoint publicly:
