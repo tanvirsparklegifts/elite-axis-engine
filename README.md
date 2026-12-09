@@ -59,6 +59,11 @@ PYTHONPATH=. python -m pytest -q
 
 Tests use test-only secrets injected by the fixture. Never reuse those values outside the test suite.
 
+## Authenticated reconciliation API
+
+- `GET /api/v1/reconciliation/mismatches` — tenant-scoped mismatch review.
+- `PATCH /api/v1/reconciliation/mismatches/{mismatch_id}/resolution` — operator/admin resolution with audit history.
+
 ## Identity and authentication
 
 - [Tenant Identity and Authentication](docs/architecture/tenant-identity-and-authentication.md) — PostgreSQL tenant membership, administrator bootstrap, and login API.
