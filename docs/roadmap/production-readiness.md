@@ -1,0 +1,65 @@
+# EliteAxis Global Engine — Production Readiness Roadmap
+
+**Status date:** 2026-12-09  
+**Repository:** `tanvirsparklegifts/elite-axis-engine`  
+**Release posture:** engineering foundation and sandbox examples only; not a live payment service.
+
+## Verified implementation
+
+The following capabilities exist in the repository and are covered by the current CI workflow:
+
+- Raw-body HMAC-SHA256 webhook verification in the isolated example.
+- PostgreSQL webhook inbox/outbox persistence with tenant boundaries and duplicate-event conflict checks.
+- Atomic outbox claiming with worker leases, expired-lease recovery, lease-owner enforcement, retry scheduling, and dead-letter handling.
+- Provider-neutral CSV statement parsing with normalized-field allowlisting, size/row limits, duplicate transaction detection, and strict value validation.
+- Idempotent statement import scoped by tenant, provider, provider account, environment, and file digest.
+- Reconciliation mismatch persistence, explicit complete-period coverage attestation, and tenant-scoped mismatch status transitions.
+- Append-only resolution history with actor UUID, status transition, and required operator note.
+- PostgreSQL 16 integration tests in GitHub Actions, including concurrency and migration coverage.
+
+A passing CI run validates the tested code paths in the CI environment only. It does not establish production deployment, PSP certification, regulatory compliance, or live settlement correctness.
+
+## Production blockers
+
+These items are deliberately not represented as complete:
+
+1. **Provider selection and approval:** no provider-specific integration is certified. A provider partner/referral account is not the same as an API integration approval or merchant-processing agreement.
+2. **Provider adapter:** no selected PSP's official API, webhook signature rules, idempotency behavior, refund/reversal semantics, settlement report, or sandbox has been implemented and verified.
+3. **Identity and tenant authorization:** the API currently has no production identity provider, tenant-membership store, role/permission model, or authenticated operator workflow. Repository tenant filters alone are not an API authorization boundary.
+4. **Application API:** no merchant-facing checkout, webhook ingestion, statement upload, or reconciliation operations API is exposed.
+5. **Infrastructure:** no approved production PostgreSQL instance, secret manager, secure statement-delivery path, deployed worker, scheduler, alerting, backup/restore procedure, or disaster-recovery plan is configured.
+6. **Security and compliance:** no independent security review, provider certification, PCI scope assessment, privacy/data-processing review, retention schedule, or incident-response procedure has been completed.
+7. **Commercial operations:** provider partner terms, client contracts, pricing, support SLA, and referral commission eligibility must be confirmed in writing before making commercial claims.
+
+## Recommended delivery sequence
+
+### Gate 1 — Provider and merchant requirements
+- Select one provider based on written eligibility for the intended merchant geography and business model.
+- Obtain official API documentation, sandbox credentials, webhook test tooling, statement format, and written partner/merchant terms.
+- Confirm which party owns KYC/AML, disputes, refunds, chargebacks, settlement, customer support, and data-controller/processor responsibilities.
+- Keep provider account ownership and fund settlement directly between the merchant and its authorized provider.
+
+### Gate 2 — Provider adapter and contract tests
+- Implement a dedicated adapter for the selected provider; do not infer behavior from a generic API.
+- Verify exact raw-body signature and replay/timestamp rules.
+- Define provider event-to-internal-state mappings, stable idempotency keys, retry behavior, and out-of-order event handling.
+- Map provider statement fields and provider-verified transaction timestamps.
+- Run sandbox tests for success, decline, timeout, duplicate, delayed webhook, refund, reversal, dispute, and settlement reconciliation.
+
+### Gate 3 — Authentication and application API
+- Select and configure a trusted identity issuer.
+- Persist users, tenants, memberships, roles, and audit actors.
+- Enforce tenant membership and permission checks at every API boundary; never accept a tenant ID from a request as proof of access.
+- Add authenticated APIs for merchant integration configuration, webhook status, statement import, mismatch review, and resolution.
+- Add request limits, file scanning/validation, secure upload handling, rate limiting, and audit logging.
+
+### Gate 4 — Infrastructure and release
+- Provision managed PostgreSQL and managed secrets outside source control.
+- Deploy the API and outbox worker separately with least-privilege database roles.
+- Add a secure provider statement delivery workflow, scheduled reconciliation, monitoring, alerting, backups, and restore drills.
+- Complete provider UAT/certification and independent security/privacy review.
+- Release to one controlled pilot merchant before wider availability.
+
+## Explicit non-goals
+
+EliteAxis Global must not claim to be a bank, payment processor, Merchant of Record, custodian, licensed PSP, or approved partner unless that status is independently established in writing. The engineering service does not collect, pool, hold, or route customer or merchant funds. No production credential, seed phrase, card data, or customer personal data belongs in this repository.
