@@ -60,6 +60,8 @@ Tests use test-only secrets injected by the fixture. Never reuse those values ou
 
 See [docs/architecture.md](docs/architecture.md) for the current component boundary, configuration flow, limitations, and engineering milestones.
 
+See [the Payment Integration Partner Kit](docs/partnerships/payment-integration-partner-kit.md) for EliteAxis Global's technical integration scope, sandbox evidence, partner targets, and application safeguards.
+
 ## Configuration and security
 
 - Do not commit secrets, production credentials, signing keys, or customer data.
