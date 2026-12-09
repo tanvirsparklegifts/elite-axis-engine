@@ -38,6 +38,8 @@ async def run(args: argparse.Namespace) -> int:
     path = Path(args.file)
     if not path.is_file():
         raise SystemExit("statement file does not exist or is not a regular file")
+    if path.stat().st_size > 10 * 1024 * 1024:
+        raise SystemExit("statement file exceeds the 10 MiB size limit")
     content = path.read_bytes()
     statement = parse_statement_csv(content)
     result = await PostgresStatementRepository(dsn).import_and_reconcile(
