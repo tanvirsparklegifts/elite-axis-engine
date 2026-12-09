@@ -13,7 +13,7 @@ from app.core.security import create_tenant_access_token
 from app.identity.repository import PostgresIdentityRepository
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
-_EMAIL_RE = re.compile(r"^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 class TenantLoginRequest(BaseModel):
