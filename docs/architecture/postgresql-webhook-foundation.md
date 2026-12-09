@@ -9,6 +9,9 @@ This is a provider-neutral schema and repository contract. It does not connect t
 - `migrations/postgresql/001_payment_webhook_foundation.up.sql`: initial PostgreSQL schema.
 - `migrations/postgresql/001_payment_webhook_foundation.down.sql`: reverse-order rollback.
 - `app/payments/contracts.py`: validated provider-neutral envelope and async repository protocols.
+- `app/payments/postgres_repository.py`: concrete async psycopg repository for atomic inbox/outbox acceptance, leased claims, lease-checked completion, retry, and dead-letter transitions.
+- `app/payments/outbox_worker.py`: at-least-once dispatcher with stable message idempotency keys and capped exponential backoff with jitter.
+- `tests/postgresql/test_payment_repository.py`: PostgreSQL integration coverage for concurrent acceptance, tenant/payload conflict rejection, lease recovery, stale-worker rejection, publishing, and dead-letter handling.
 - `tests/test_payment_contracts.py`: local validation tests.
 
 ## Important persistence invariants
@@ -25,6 +28,14 @@ This is a provider-neutral schema and repository contract. It does not connect t
 ## Migration execution
 
 GitHub Actions provisions a disposable PostgreSQL 16 service for the integration suite. The suite applies and rolls back the migration, exercises concurrent duplicate-event insertion, verifies inbox/outbox transaction rollback, checks `FOR UPDATE SKIP LOCKED` exclusivity and lease-owner enforcement, and verifies retry/dead-letter state constraints. This is CI validation only; no persistent database has been provisioned. Never run the down migration against retained financial/audit data without an approved retention decision.
+
+## Runtime contract
+
+- Construct the repository only from trusted server configuration; never accept a DSN from a request or client.
+- `accept_webhook` commits the inbox row and one outbox intent together. Repeated event IDs return the original inbox ID only when tenant ownership and payload digest match; cross-tenant or changed-payload collisions are rejected.
+- `claim_outbox` uses row locks with `SKIP LOCKED`, reclaims expired leases, increments attempts, and dead-letters exhausted rows.
+- Completion/retry/dead-letter updates require the current worker ID and an unexpired lease. The worker passes the outbox UUID as the downstream idempotency key. Delivery remains at-least-once; external consumers must honor that key.
+- The worker records only the exception class as an error code, not raw exception messages that could contain secrets or personal data.
 
 ## Remaining implementation gates
 
