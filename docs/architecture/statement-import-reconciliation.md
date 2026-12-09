@@ -1,0 +1,37 @@
+# Provider statement import and reconciliation
+
+## Scope and operating model
+
+This phase implements a provider-neutral CSV import contract. A provider must supply a settlement/transaction export that can be mapped to the required normalized columns. No PSP API, credential, file download, automatic settlement confirmation, or funds movement is implemented.
+
+The scheduled entry point is app.payments.reconciliation_job. Run it from an approved host scheduler (for example, cron) after a provider statement has been delivered into a restricted directory. The job is intentionally one-shot and exits after one file. It does not run an embedded scheduler or poll a provider.
+
+## CSV contract
+
+Required headers: provider_transaction_id, transaction_type, transaction_status, amount_minor (integer in the currency's minor unit), currency (three-letter code), and occurred_at (timezone-aware ISO-8601 timestamp).
+
+Optional headers: provider_order_ref and reason_code. Other columns are ignored and never persisted. The parser rejects non-UTF-8, empty files, malformed CSV, duplicate transaction IDs, unsupported transaction types/statuses, negative/non-integer amounts, naive timestamps, files above 10 MiB, and more than 100,000 rows.
+
+## Persistence and idempotency
+
+Migration 002_statement_reconciliation creates import metadata and normalized statement-row tables. Import identity is tenant + provider + provider account + environment + SHA-256 of the exact source bytes. Re-importing the same file returns the existing import result and does not create duplicate rows or mismatches.
+
+Each imported row is compared with a local payment_transactions record scoped by tenant, provider, provider account, environment, and provider transaction ID. The first detected difference is recorded as one mismatch: missing local transaction, amount, currency, status, or transaction type. Amounts are compared as integer minor units. A statement row is not treated as authority to mutate local payment state.
+
+Only normalized identifiers and reconciliation fields are stored. Unknown CSV columns (including possible personal data) are not retained. The source filename is reduced to its basename. Raw statement content is not written to the database.
+
+## Run
+
+Set DATABASE_URL in the process environment, then invoke:
+
+    python -m app.payments.reconciliation_job --file /secure/inbox/provider.csv --tenant-id <tenant-uuid> --provider sample_psp --provider-account-ref merchant-01 --environment sandbox
+
+A production scheduler must enforce file permissions, trusted file delivery, tenant/provider mapping, retention, alerting, and non-overlapping execution. Do not place credentials or DSNs in command-line arguments or committed workflow files.
+
+## Limitations / release gates
+
+- No provider-specific CSV mapping or official PSP statement contract has been certified.
+- The import does not identify local transactions absent from a statement; that requires a complete-period manifest and provider-specific coverage semantics.
+- No mismatch resolution/update API or operator UI is included.
+- No scheduled GitHub Actions job is enabled because there is no approved secure statement source or production database secret. Use an external scheduler only after secure delivery and runtime configuration are established.
+- A successful import is not proof of settlement, payout, or regulatory compliance. Live use requires PSP documentation review, sandbox/UAT, retention policy, access controls, and independent security review.
