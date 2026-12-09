@@ -10,7 +10,10 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from app.payments.postgres_statement_repository import (\n    InvalidReconciliationTransition,\n    PostgresStatementRepository,\n)
+from app.payments.postgres_statement_repository import (
+    InvalidReconciliationTransition,
+    PostgresStatementRepository,
+)
 from app.payments.statement_import import parse_statement_csv
 
 DATABASE_URL = os.getenv("DATABASE_URL")
