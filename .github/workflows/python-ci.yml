@@ -13,6 +13,22 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eliteaxis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d eliteaxis_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/eliteaxis_test
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -27,10 +43,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pytest httpx2
-      - name: Run tests
+      - name: Run unit tests
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m pytest -q
+      - name: Run PostgreSQL migration and concurrency tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: python -m pytest -q tests/postgresql
       - name: Run payment webhook demo tests
         working-directory: examples/payment-webhook-demo
         run: python -m pytest -q checks.py
