@@ -93,7 +93,7 @@ def test_allows_forward_payment_state_transitions():
         assert client.get("/demo/orders/ord_forward").json()["payment_status"] == status
 
 
-def test_rejects_regressive_transition_and_rolls_back_event():
+def test_ignores_regressive_transition_and_records_event():
     initial = {"event_id": "evt_paid", "order_id": "ord_terminal", "payment_status": "paid"}
     body, headers = signed_headers(initial)
     assert client.post("/webhooks/mock-provider", content=body, headers=headers).status_code == 200
