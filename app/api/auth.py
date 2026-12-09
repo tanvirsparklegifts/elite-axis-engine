@@ -16,7 +16,7 @@ _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 class TenantLoginRequest(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    model_config = ConfigDict(extra="forbid")
 
     tenant_id: UUID
     email: str = Field(min_length=3, max_length=254)
@@ -31,7 +31,7 @@ class TenantLoginResponse(BaseModel):
 
 @router.post("/token", response_model=TenantLoginResponse)
 async def issue_tenant_token(request: TenantLoginRequest) -> TenantLoginResponse:
-    email = request.email.lower()
+    email = request.email.strip().lower()
     if not _EMAIL_RE.fullmatch(email):
         raise HTTPException(status_code=422, detail="A valid email address is required")
     if not settings.DATABASE_URL:
