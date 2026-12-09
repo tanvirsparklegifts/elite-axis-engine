@@ -46,3 +46,16 @@ CREATE TABLE payment_reconciliation_resolution_events (
 
 CREATE INDEX payment_reconciliation_resolution_history_idx
     ON payment_reconciliation_resolution_events (tenant_id, mismatch_id, created_at DESC);
+
+CREATE FUNCTION prevent_payment_reconciliation_resolution_event_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RAISE EXCEPTION 'payment reconciliation resolution history is append-only';
+END;
+$$;
+
+CREATE TRIGGER payment_reconciliation_resolution_events_immutable
+BEFORE UPDATE OR DELETE ON payment_reconciliation_resolution_events
+FOR EACH ROW EXECUTE FUNCTION prevent_payment_reconciliation_resolution_event_mutation();
