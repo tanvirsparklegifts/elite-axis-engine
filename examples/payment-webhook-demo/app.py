@@ -1,25 +1,51 @@
-"""Sandbox-only payment webhook receiver example.
+"""Sandbox-only payment webhook receiver with durable local demo storage.
 
-This example demonstrates raw-body HMAC verification and in-process
-idempotency. It is NOT production-ready: replace the in-memory store
-with durable storage and a transactional inbox/outbox before deployment.
+SQLite demonstrates durable event deduplication and atomic order updates for
+a single-node demo. It is not a substitute for managed PostgreSQL in a
+multi-instance production payment integration.
 """
 import hashlib
 import hmac
 import os
+import sqlite3
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
-app = FastAPI(title="EliteAxis Payment Webhook Demo", version="0.1.0")
+app = FastAPI(title="EliteAxis Payment Webhook Demo", version="0.2.0")
 
-# No source-controlled fallback: configure a unique secret through the environment.
 WEBHOOK_SECRET = os.getenv("DEMO_WEBHOOK_SECRET")
-
-# Demo-only process memory. Data is lost on restart and is not shared across workers.
-processed_event_ids: set[str] = set()
-order_payment_states: dict[str, str] = {}
 ALLOWED_PAYMENT_STATUSES = {"pending", "processing", "paid", "failed", "cancelled"}
+PROVIDER_NAME = "mock-provider"
+
+
+def database_path() -> str:
+    path = os.getenv("DEMO_DB_PATH", "payment_demo.sqlite3")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    return path
+
+
+def initialize_database() -> None:
+    with sqlite3.connect(database_path(), timeout=10) as connection:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS processed_webhook_events (
+                provider TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (provider, event_id)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS demo_orders (
+                order_id TEXT PRIMARY KEY,
+                payment_status TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
 
 
 def verify_signature(raw_body: bytes, supplied_signature: str, secret: str) -> bool:
@@ -31,6 +57,40 @@ def verify_signature(raw_body: bytes, supplied_signature: str, secret: str) -> b
         secret.encode("utf-8"), raw_body, hashlib.sha256
     ).hexdigest()
     return hmac.compare_digest(expected_digest, supplied_digest)
+
+
+def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -> bool:
+    """Atomically persist an event and order update; return True for duplicates."""
+    initialize_database()
+    connection = sqlite3.connect(database_path(), timeout=10)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            connection.execute(
+                "INSERT INTO processed_webhook_events (provider, event_id) VALUES (?, ?)",
+                (PROVIDER_NAME, event_id),
+            )
+        except sqlite3.IntegrityError:
+            connection.rollback()
+            return True
+
+        connection.execute(
+            """
+            INSERT INTO demo_orders (order_id, payment_status)
+            VALUES (?, ?)
+            ON CONFLICT(order_id) DO UPDATE SET
+                payment_status = excluded.payment_status,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (order_id, payment_status),
+        )
+        connection.commit()
+        return False
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 @app.get("/health")
@@ -70,19 +130,19 @@ async def receive_mock_webhook(request: Request) -> dict[str, Any]:
     if payment_status not in ALLOWED_PAYMENT_STATUSES:
         raise HTTPException(status_code=400, detail="Unsupported payment_status")
 
-    if event_id in processed_event_ids:
-        return {"received": True, "duplicate": True, "event_id": event_id}
-
-    # In production, persist the event ID and order update atomically.
-    processed_event_ids.add(event_id)
-    order_payment_states[order_id] = payment_status
-
-    return {"received": True, "duplicate": False, "event_id": event_id}
+    duplicate = persist_event_and_order(event_id, order_id, payment_status)
+    return {"received": True, "duplicate": duplicate, "event_id": event_id}
 
 
 @app.get("/demo/orders/{order_id}")
 async def get_demo_order(order_id: str) -> dict[str, str]:
-    status = order_payment_states.get(order_id)
-    if status is None:
+    initialize_database()
+    with sqlite3.connect(database_path(), timeout=10) as connection:
+        row = connection.execute(
+            "SELECT payment_status FROM demo_orders WHERE order_id = ?",
+            (order_id,),
+        ).fetchone()
+
+    if row is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    return {"order_id": order_id, "payment_status": status}
+    return {"order_id": order_id, "payment_status": row[0]}
