@@ -14,7 +14,7 @@ Optional headers: provider_order_ref and reason_code. Other columns are ignored 
 
 ## Persistence and idempotency
 
-Migrations 002_statement_reconciliation and 003_reconciliation_coverage_and_resolution create import metadata, normalized statement rows, period coverage metadata, provider occurrence timestamps, and mismatch resolution audit history. Import identity is tenant + provider + provider account + environment + SHA-256 of the exact source bytes. Re-importing the same file returns the existing import result and does not create duplicate rows or mismatches.
+Migrations 002_statement_reconciliation and 003_reconciliation_coverage_and_resolution create import metadata, normalized statement rows, period coverage metadata, provider occurrence timestamps, and mismatch resolution audit history. Import identity is tenant + provider + provider account + environment + SHA-256 of the exact source bytes. Re-importing the same file with identical coverage metadata returns the existing import result and does not create duplicate rows or mismatches; attempting to reuse identical bytes with different period/completeness metadata is rejected.
 
 Each imported row is compared with a local payment_transactions record scoped by tenant, provider, provider account, environment, and provider transaction ID. The first detected difference is recorded as one mismatch: missing local transaction, amount, currency, status, or transaction type. Amounts are compared as integer minor units. A statement row is not treated as authority to mutate local payment state.
 
@@ -28,12 +28,12 @@ Set DATABASE_URL in the process environment, then invoke:
 
     python -m app.payments.reconciliation_job --file /secure/inbox/provider.csv --tenant-id <tenant-uuid> --provider sample_psp --provider-account-ref merchant-01 --environment sandbox --period-start 2026-12-01T00:00:00Z --period-end 2026-12-02T00:00:00Z --provider-confirms-complete-period
 
-A production scheduler must enforce file permissions, trusted file delivery, tenant/provider mapping, retention, alerting, and non-overlapping execution. Do not place credentials or DSNs in command-line arguments or committed workflow files.
+A production scheduler must enforce file permissions, trusted file delivery, tenant/provider mapping, retention, alerting, and non-overlapping execution. Resolution notes must not contain cardholder data, credentials, or unnecessary personal data. Do not place credentials or DSNs in command-line arguments or committed workflow files.
 
 ## Limitations / release gates
 
 - No provider-specific CSV mapping or official PSP statement contract has been certified.
 - Absence checks are only as reliable as the provider's documented report coverage and provider_occurred_at mapping. Do not attest completeness for paginated, partial, or unknown-coverage reports.
-- Mismatch list/status operations are available in the repository, and each transition is audit logged with tenant, actor UUID, status change, and operator note. No authenticated HTTP API or operator UI is included; a future API must verify tenant membership and operator permissions before calling the repository.
+- Mismatch list/status operations are available in the repository, and each transition is audit logged with tenant, actor UUID, status change, and operator note. The history table rejects UPDATE and DELETE operations. No authenticated HTTP API or operator UI is included; a future API must verify tenant membership and operator permissions before calling the repository.
 - No scheduled GitHub Actions job is enabled because there is no approved secure statement source or production database secret. Use an external scheduler only after secure delivery and runtime configuration are established.
 - A successful import is not proof of settlement, payout, or regulatory compliance. Live use requires PSP documentation review, sandbox/UAT, retention policy, access controls, and independent security review.
