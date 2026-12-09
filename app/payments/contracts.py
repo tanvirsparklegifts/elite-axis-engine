@@ -35,7 +35,7 @@ class WebhookEnvelope:
             raise ValueError("environment must be 'sandbox' or 'live'")
         if not isinstance(self.payload, Mapping):
             raise ValueError("payload must be a mapping")
-        if not _SHA256_RE.fullmatch(self.payload_sha256):
+        if not isinstance(self.payload_sha256, str) or not _SHA256_RE.fullmatch(self.payload_sha256):
             raise ValueError("payload_sha256 must be a lowercase SHA-256 hex digest")
 
 
