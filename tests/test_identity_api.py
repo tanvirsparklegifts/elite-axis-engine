@@ -24,7 +24,7 @@ def test_login_issues_tenant_scoped_access_token(client, monkeypatch):
 
     async def authenticate(self, *, tenant_id: object, email: str, password: str):
         assert email == "admin@example.com"
-        assert password == "correct-password"
+        assert password == " correct-password "
         return user_id, frozenset({"tenant_admin"})
 
     monkeypatch.setattr(identity_repository.PostgresIdentityRepository, "authenticate", authenticate)
@@ -33,7 +33,7 @@ def test_login_issues_tenant_scoped_access_token(client, monkeypatch):
         json={
             "tenant_id": str(tenant_id),
             "email": "Admin@Example.com",
-            "password": "correct-password",
+            "password": " correct-password ",
         },
     )
 
