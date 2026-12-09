@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     JWT_ISSUER: str = "eliteaxis-auth-service"
     JWT_AUDIENCE: str = "eliteaxis-api"
+    DATABASE_URL: str = ""
 
     SECRET_KEY: str = ""
     VAULT_ENCRYPTION_KEY: str = ""
