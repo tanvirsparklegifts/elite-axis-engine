@@ -20,7 +20,8 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is not configured")
 ROOT = Path(__file__).resolve().parents[2]
 UP_001 = (ROOT / "migrations/postgresql/001_payment_webhook_foundation.up.sql").read_text()
-UP_002 = (ROOT / "migrations/postgresql/002_statement_reconciliation.up.sql").read_text()\nUP_003 = (ROOT / "migrations/postgresql/003_reconciliation_coverage_and_resolution.up.sql").read_text()
+UP_002 = (ROOT / "migrations/postgresql/002_statement_reconciliation.up.sql").read_text()
+UP_003 = (ROOT / "migrations/postgresql/003_reconciliation_coverage_and_resolution.up.sql").read_text()
 
 
 @pytest.fixture
