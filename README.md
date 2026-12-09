@@ -21,6 +21,7 @@ An in-development backend baseline for exploring modular API design, configurati
 - Fail-closed startup validation for distinct signing and vault-encryption secrets.
 - Root metadata and application-level health endpoints.
 - API smoke tests for the root endpoint, health endpoint, and generated OpenAPI schema.
+- A separate sandbox payment webhook demo with HMAC verification, SQLite-backed event deduplication, and atomic order-state persistence.
 
 ## Technology
 
@@ -58,9 +59,13 @@ PYTHONPATH=. python -m pytest -q
 
 Tests use test-only secrets injected by the fixture. Never reuse those values outside the test suite.
 
-See [docs/architecture.md](docs/architecture.md) for the current component boundary, configuration flow, limitations, and engineering milestones.
+## Architecture and partnership materials
 
-See [the Payment Integration Partner Kit](docs/partnerships/payment-integration-partner-kit.md) for EliteAxis Global's technical integration scope, sandbox evidence, partner targets, and application safeguards.
+- [Architecture overview](docs/architecture.md)
+- [Payment Integration Partner Kit](docs/partnerships/payment-integration-partner-kit.md)
+- [Payment integration service scope](docs/partnerships/payment-integration-services.md)
+- [Merchant integration discovery intake](docs/partnerships/merchant-integration-intake.md)
+- [Sandbox webhook demo](examples/payment-webhook-demo/)
 
 ## Configuration and security
 
@@ -73,7 +78,7 @@ See [the Payment Integration Partner Kit](docs/partnerships/payment-integration-
 
 **Status: early development.** Before production use, this project needs authentication and authorization implementation with negative-path tests, database migrations, dependency health checks, observability, rate limiting, threat modelling, deployment hardening, and independent security review.
 
-No payment processing, custody, banking, or regulated financial capability is currently claimed.
+The payment webhook example is sandbox-only and is not a production payment integration. No payment processing, custody, banking, or regulated financial capability is claimed.
 
 ## Engineering workflow
 
