@@ -16,7 +16,18 @@ app = FastAPI(title="EliteAxis Payment Webhook Demo", version="0.2.0")
 
 WEBHOOK_SECRET = os.getenv("DEMO_WEBHOOK_SECRET")
 ALLOWED_PAYMENT_STATUSES = {"pending", "processing", "paid", "failed", "cancelled"}
+ALLOWED_STATUS_TRANSITIONS = {
+    "pending": {"pending", "processing", "paid", "failed", "cancelled"},
+    "processing": {"processing", "paid", "failed", "cancelled"},
+    "paid": {"paid"},
+    "failed": {"failed"},
+    "cancelled": {"cancelled"},
+}
 PROVIDER_NAME = "mock-provider"
+
+
+class InvalidStateTransition(ValueError):
+    """Raised when an event attempts a disallowed payment-state transition."""
 
 
 def database_path() -> str:
@@ -74,16 +85,31 @@ def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -
             connection.rollback()
             return True
 
-        connection.execute(
-            """
-            INSERT INTO demo_orders (order_id, payment_status)
-            VALUES (?, ?)
-            ON CONFLICT(order_id) DO UPDATE SET
-                payment_status = excluded.payment_status,
-                updated_at = CURRENT_TIMESTAMP
-            """,
-            (order_id, payment_status),
-        )
+        current = connection.execute(
+            "SELECT payment_status FROM demo_orders WHERE order_id = ?",
+            (order_id,),
+        ).fetchone()
+
+        if current is not None:
+            current_status = current[0]
+            if payment_status not in ALLOWED_STATUS_TRANSITIONS[current_status]:
+                raise InvalidStateTransition(
+                    f"Cannot transition payment status from {current_status} to {payment_status}"
+                )
+            connection.execute(
+                """
+                UPDATE demo_orders
+                SET payment_status = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE order_id = ?
+                """,
+                (payment_status, order_id),
+            )
+        else:
+            connection.execute(
+                "INSERT INTO demo_orders (order_id, payment_status) VALUES (?, ?)",
+                (order_id, payment_status),
+            )
+
         connection.commit()
         return False
     except Exception:
@@ -130,7 +156,11 @@ async def receive_mock_webhook(request: Request) -> dict[str, Any]:
     if payment_status not in ALLOWED_PAYMENT_STATUSES:
         raise HTTPException(status_code=400, detail="Unsupported payment_status")
 
-    duplicate = persist_event_and_order(event_id, order_id, payment_status)
+    try:
+        duplicate = persist_event_and_order(event_id, order_id, payment_status)
+    except InvalidStateTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
     return {"received": True, "duplicate": duplicate, "event_id": event_id}
 
 
