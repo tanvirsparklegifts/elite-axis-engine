@@ -10,14 +10,14 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from app.payments.postgres_statement_repository import PostgresStatementRepository
+from app.payments.postgres_statement_repository import (\n    InvalidReconciliationTransition,\n    PostgresStatementRepository,\n)
 from app.payments.statement_import import parse_statement_csv
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is not configured")
 ROOT = Path(__file__).resolve().parents[2]
 UP_001 = (ROOT / "migrations/postgresql/001_payment_webhook_foundation.up.sql").read_text()
-UP_002 = (ROOT / "migrations/postgresql/002_statement_reconciliation.up.sql").read_text()
+UP_002 = (ROOT / "migrations/postgresql/002_statement_reconciliation.up.sql").read_text()\nUP_003 = (ROOT / "migrations/postgresql/003_reconciliation_coverage_and_resolution.up.sql").read_text()
 
 
 @pytest.fixture
@@ -124,3 +124,118 @@ txn-2,payment,failed,900,USD,2026-12-09T10:00:00Z
     with psycopg.connect(dsn) as conn:
         mismatch = conn.execute("SELECT mismatch_type FROM payment_reconciliation_mismatches").fetchone()[0]
     assert mismatch == "amount_mismatch"
+
+
+
+def test_complete_period_flags_local_transactions_absent_from_statement(statement_db):
+    dsn = statement_db
+    tenant_id = uuid.uuid4()
+    order_in, order_out = uuid.uuid4(), uuid.uuid4()
+    tx_in, tx_out = uuid.uuid4(), uuid.uuid4()
+    with psycopg.connect(dsn) as conn:
+        for order_id, ref in ((order_in, "inside-period"), (order_out, "outside-period")):
+            conn.execute(
+                """INSERT INTO payment_orders
+                   (id, tenant_id, merchant_order_ref, currency, amount_minor, payment_status)
+                   VALUES (%s, %s, %s, 'BDT', 700, 'paid')""",
+                (order_id, tenant_id, ref),
+            )
+        conn.execute(
+            """INSERT INTO payment_transactions
+               (id, tenant_id, order_id, provider, provider_account_ref, environment,
+                provider_transaction_id, transaction_type, transaction_status, amount_minor,
+                currency, provider_occurred_at)
+               VALUES (%s, %s, %s, 'sample_psp', 'merchant-01', 'sandbox',
+                       'local-only-in-period', 'payment', 'succeeded', 700, 'BDT',
+                       '2026-12-09T10:00:00Z')""",
+            (tx_in, tenant_id, order_in),
+        )
+        conn.execute(
+            """INSERT INTO payment_transactions
+               (id, tenant_id, order_id, provider, provider_account_ref, environment,
+                provider_transaction_id, transaction_type, transaction_status, amount_minor,
+                currency, provider_occurred_at)
+               VALUES (%s, %s, %s, 'sample_psp', 'merchant-01', 'sandbox',
+                       'local-only-outside', 'payment', 'succeeded', 700, 'BDT',
+                       '2026-12-11T10:00:00Z')""",
+            (tx_out, tenant_id, order_out),
+        )
+
+    csv = b"""provider_transaction_id,transaction_type,transaction_status,amount_minor,currency,occurred_at
+provider-row,payment,succeeded,100,BDT,2026-12-09T11:00:00Z
+"""
+    result = asyncio.run(PostgresStatementRepository(dsn).import_and_reconcile(
+        tenant_id=tenant_id, provider="sample_psp", provider_account_ref="merchant-01",
+        environment="sandbox", source_filename="complete.csv", statement=parse_statement_csv(csv),
+        period_start=__import__("datetime").datetime.fromisoformat("2026-12-09T00:00:00+00:00"),
+        period_end=__import__("datetime").datetime.fromisoformat("2026-12-10T00:00:00+00:00"),
+        period_complete=True,
+    ))
+    assert result.mismatch_count == 2  # one statement row absent locally, one local row absent from the statement
+    with psycopg.connect(dsn) as conn:
+        kinds = conn.execute(
+            "SELECT mismatch_type FROM payment_reconciliation_mismatches ORDER BY mismatch_type"
+        ).fetchall()
+    assert [row[0] for row in kinds] == [
+        "missing_local_transaction",
+        "missing_provider_statement_transaction",
+    ]
+
+
+def test_mismatch_resolution_is_tenant_scoped_and_audited(statement_db):
+    dsn = statement_db
+    tenant_id, other_tenant, order_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            """INSERT INTO payment_orders
+               (id, tenant_id, merchant_order_ref, currency, amount_minor, payment_status)
+               VALUES (%s, %s, 'resolution-order', 'BDT', 100, 'paid')""",
+            (order_id, tenant_id),
+        )
+    csv = b"""provider_transaction_id,transaction_type,transaction_status,amount_minor,currency,occurred_at
+unmatched,payment,succeeded,100,BDT,2026-12-09T10:00:00Z
+"""
+    result = asyncio.run(PostgresStatementRepository(dsn).import_and_reconcile(
+        tenant_id=tenant_id, provider="sample_psp", provider_account_ref="merchant-01",
+        environment="sandbox", source_filename="unmatched.csv", statement=parse_statement_csv(csv),
+    ))
+    repo = PostgresStatementRepository(dsn)
+    actor_id = uuid.uuid4()
+    items = asyncio.run(repo.list_mismatches(tenant_id=tenant_id, resolution_status="open"))
+    assert len(items) == 1
+    mismatch_id = items[0].id
+
+    with pytest.raises(LookupError):
+        asyncio.run(repo.resolve_mismatch(
+            tenant_id=other_tenant, mismatch_id=mismatch_id, actor_id=actor_id,
+            to_status="resolved", note="Wrong tenant must not resolve this record",
+        ))
+
+    asyncio.run(repo.resolve_mismatch(
+        tenant_id=tenant_id, mismatch_id=mismatch_id, actor_id=actor_id,
+        to_status="investigating", note="Operator review started",
+    ))
+    asyncio.run(repo.resolve_mismatch(
+        tenant_id=tenant_id, mismatch_id=mismatch_id, actor_id=actor_id,
+        to_status="resolved", note="Compared against the provider's verified support reference",
+    ))
+    with pytest.raises(InvalidReconciliationTransition):
+        asyncio.run(repo.resolve_mismatch(
+            tenant_id=tenant_id, mismatch_id=mismatch_id, actor_id=actor_id,
+            to_status="accepted", note="Terminal accepted state cannot be changed",
+        ))
+
+    resolved = asyncio.run(repo.list_mismatches(tenant_id=tenant_id, resolution_status="resolved"))
+    assert resolved[0].resolution_status == "resolved"
+    assert resolved[0].resolution_note.startswith("Compared against")
+    with psycopg.connect(dsn) as conn:
+        history = conn.execute(
+            """SELECT from_status, to_status, actor_id, note
+               FROM payment_reconciliation_resolution_events
+               WHERE tenant_id = %s AND mismatch_id = %s ORDER BY created_at""",
+            (tenant_id, mismatch_id),
+        ).fetchall()
+    assert [(row[0], row[1]) for row in history] == [
+        ("open", "investigating"), ("investigating", "resolved")
+    ]
+    assert all(row[2] == actor_id for row in history)
