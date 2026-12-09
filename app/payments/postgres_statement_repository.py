@@ -281,7 +281,7 @@ class PostgresStatementRepository:
                 SELECT id, provider, provider_account_ref, environment, mismatch_type,
                        resolution_status, local_snapshot, provider_snapshot, detected_at, resolution_note
                 FROM payment_reconciliation_mismatches
-                WHERE tenant_id = %s AND (%s IS NULL OR resolution_status = %s)
+                WHERE tenant_id = %s AND (%s::text IS NULL OR resolution_status = %s)
                 ORDER BY detected_at DESC, id
                 LIMIT %s
                 """,
