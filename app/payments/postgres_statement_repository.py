@@ -93,7 +93,10 @@ class PostgresStatementRepository:
             raise ValueError("environment must be sandbox or live")
         if not isinstance(statement, ParsedStatement):
             raise ValueError("statement must be a ParsedStatement")
-        provider = provider.strip()\n        provider_account_ref = provider_account_ref.strip()\n        filename = Path(source_filename).name\n        if not filename or len(filename) > 255:
+        provider = provider.strip()
+        provider_account_ref = provider_account_ref.strip()
+        filename = Path(source_filename).name
+        if not filename or len(filename) > 255:
             raise ValueError("source_filename must be 1-255 characters")
         start, end = self._validate_period(period_start, period_end, period_complete)
 
