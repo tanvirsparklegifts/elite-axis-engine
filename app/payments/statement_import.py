@@ -75,9 +75,12 @@ def parse_statement_csv(content: bytes) -> ParsedStatement:
     try:
         reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
         headers = reader.fieldnames
-        if not headers or len(headers) != len(set(headers)):
-            raise InvalidStatement("CSV headers are missing or duplicated")
-        normalized_headers = {h.strip() for h in headers if h}
+        if not headers or any(not h or not h.strip() for h in headers):
+            raise InvalidStatement("CSV headers are missing or blank")
+        stripped_headers = [h.strip() for h in headers]
+        if len(stripped_headers) != len(set(stripped_headers)):
+            raise InvalidStatement("CSV headers are duplicated after whitespace normalization")
+        normalized_headers = set(stripped_headers)
         if not REQUIRED_COLUMNS.issubset(normalized_headers):
             missing = sorted(REQUIRED_COLUMNS - normalized_headers)
             raise InvalidStatement(f"missing required columns: {', '.join(missing)}")
