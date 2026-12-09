@@ -239,6 +239,12 @@ unmatched,payment,succeeded,100,BDT,2026-12-09T10:00:00Z
         ("open", "investigating"), ("investigating", "resolved")
     ]
     assert all(row[2] == actor_id for row in history)
+    with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
+        with psycopg.connect(dsn) as conn:
+            conn.execute(
+                "UPDATE payment_reconciliation_resolution_events SET note = 'tampered' WHERE mismatch_id = %s",
+                (mismatch_id,),
+            )
 
 
 
