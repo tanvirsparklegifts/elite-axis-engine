@@ -22,7 +22,7 @@ uvicorn app:app --reload
 
 Run tests:
 
-```pytest -q
+```pytest -q checks.py
 ```
 
 The test module uses the documented local demo secret. For a manual request, compute
