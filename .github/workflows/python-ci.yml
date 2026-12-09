@@ -46,11 +46,10 @@ jobs:
       - name: Run unit tests
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pytest -q
+        run: python -m pytest -q --ignore=tests/postgresql
       - name: Run PostgreSQL migration and concurrency tests
         env:
           PYTHONPATH: ${{ github.workspace }}
-          DATABASE_URL: ${{ env.DATABASE_URL }}
         run: python -m pytest -q tests/postgresql
       - name: Run payment webhook demo tests
         working-directory: examples/payment-webhook-demo
