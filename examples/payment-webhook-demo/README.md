@@ -4,7 +4,8 @@ A sandbox-only FastAPI example demonstrating:
 
 - HMAC-SHA256 verification against the exact raw request body.
 - Constant-time digest comparison.
-- Durable event-ID deduplication using a SQLite unique key.\n- Atomic persistence of the accepted event and order payment-state update.
+- Durable event-ID deduplication using a SQLite unique key.
+- Atomic persistence of the accepted event and order payment-state update.
 - A minimal order payment-state lookup endpoint.
 - Tests for invalid signatures, successful events, and duplicate delivery.
 
@@ -23,11 +24,11 @@ uvicorn app:app --reload
 
 Run tests:
 
-```pytest -q checks.py
+```bash
+pytest -q checks.py
 ```
 
-The application intentionally has no hardcoded fallback secret. If `DEMO_WEBHOOK_SECRET` is missing, webhook requests return HTTP 503. The test module sets a test-only secret before importing the app. For a manual request, compute
-`X-Demo-Signature: sha256=<hex HMAC-SHA256 of the exact raw body>`.
+The application intentionally has no hardcoded fallback secret. If `DEMO_WEBHOOK_SECRET` is missing, webhook requests return HTTP 503. The test module sets a test-only secret before importing the app. For a manual request, compute `X-Demo-Signature: sha256=<hex HMAC-SHA256 of the exact raw body>`.
 
 ## Important production requirements
 
@@ -36,12 +37,12 @@ This is a teaching/demo implementation, not a production payment integration.
 Before production use:
 
 1. Implement the exact signature scheme, timestamp tolerance, and header parsing required by the selected provider's official documentation.
-2. Store webhook events in a durable database with a unique constraint on provider + event ID.
+2. Use managed durable storage with a unique constraint on provider + event ID.
 3. Atomically persist the event and update the order, or use a transactional inbox/outbox pattern.
-4. Acknowledge quickly only after durable acceptance; process downstream work asynchronously.
+4. Acknowledge quickly only after durable acceptance; process non-critical downstream work asynchronously.
 5. Add bounded retries, exponential backoff, dead-letter handling, replay protection, and operational alerting.
 6. Validate event schemas and allowed state transitions; never trust client-supplied payment status.
 7. Reconcile orders against the provider's authenticated API when appropriate.
 8. Add authentication, rate limiting, structured audit logs, secret rotation, monitoring, and provider-specific integration tests.
 
-SQLite storage survives application restarts on the same persistent disk and uses a unique `(provider, event_id)` key plus a transaction for the event/order write. SQLite is a single-node demo store, not a recommended multi-instance production database; use managed PostgreSQL with transactional constraints and a durable queue for production. The demo does not create charges, collect credentials, store card data, or receive/hold funds. All real transactions must remain directly between the merchant and its authorized payment provider.
+SQLite storage survives application restarts when the same persistent disk is retained and uses a unique `(provider, event_id)` key plus a transaction for the event/order write. SQLite is a single-node demo store, not a recommended multi-instance production database; use managed PostgreSQL with transactional constraints and a durable queue for production. The demo does not create charges, collect credentials, store card data, or receive/hold funds. All real transactions must remain directly between the merchant and its authorized payment provider.
