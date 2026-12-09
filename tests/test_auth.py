@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -76,8 +76,8 @@ def test_tenant_token_rejects_wrong_issuer_or_audience(auth_settings, issuer, au
             "sub": "user-123",
             "tenant_id": str(uuid4()),
             "roles": ["payment_operator"],
-            "iat": 1900000000,
-            "exp": 1900000900,
+            "iat": int(datetime.now(timezone.utc).timestamp()),
+            "exp": int(datetime.now(timezone.utc).timestamp()) + 900,
         },
         security.settings.SECRET_KEY,
         algorithm=security.ALGORITHM,
