@@ -26,9 +26,6 @@ ALLOWED_STATUS_TRANSITIONS = {
 PROVIDER_NAME = "mock-provider"
 
 
-class InvalidStateTransition(ValueError):
-    """Raised when an event attempts a disallowed payment-state transition."""
-
 
 def database_path() -> str:
     path = os.getenv("DEMO_DB_PATH", "payment_demo.sqlite3")
@@ -70,8 +67,8 @@ def verify_signature(raw_body: bytes, supplied_signature: str, secret: str) -> b
     return hmac.compare_digest(expected_digest, supplied_digest)
 
 
-def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -> bool:
-    """Atomically persist an event and order update; return True for duplicates."""
+def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -> tuple[bool, bool]:
+    """Persist an event and valid order update; return (duplicate, ignored)."""
     initialize_database()
     connection = sqlite3.connect(database_path(), timeout=10)
     try:
@@ -92,10 +89,11 @@ def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -
 
         if current is not None:
             current_status = current[0]
-            if payment_status not in ALLOWED_STATUS_TRANSITIONS[current_status]:
-                raise InvalidStateTransition(
-                    f"Cannot transition payment status from {current_status} to {payment_status}"
-                )
+            if payment_status not in ALLOWED_STATUS_TRANSITIONS.get(current_status, set()):
+                # Record the signed event so provider retries do not loop forever.
+                # The order remains unchanged and can be reconciled separately.
+                connection.commit()
+                return False, True
             connection.execute(
                 """
                 UPDATE demo_orders
@@ -111,7 +109,7 @@ def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -
             )
 
         connection.commit()
-        return False
+        return False, False
     except Exception:
         connection.rollback()
         raise
@@ -156,12 +154,13 @@ async def receive_mock_webhook(request: Request) -> dict[str, Any]:
     if payment_status not in ALLOWED_PAYMENT_STATUSES:
         raise HTTPException(status_code=400, detail="Unsupported payment_status")
 
-    try:
-        duplicate = persist_event_and_order(event_id, order_id, payment_status)
-    except InvalidStateTransition as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-    return {"received": True, "duplicate": duplicate, "event_id": event_id}
+    duplicate, ignored = persist_event_and_order(event_id, order_id, payment_status)
+    return {
+        "received": True,
+        "duplicate": duplicate,
+        "ignored": ignored,
+        "event_id": event_id,
+    }
 
 
 @app.get("/demo/orders/{order_id}")
