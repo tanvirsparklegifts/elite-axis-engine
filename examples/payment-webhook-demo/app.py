@@ -13,12 +13,13 @@ from fastapi import FastAPI, HTTPException, Request
 
 app = FastAPI(title="EliteAxis Payment Webhook Demo", version="0.1.0")
 
-# Set DEMO_WEBHOOK_SECRET to a random value outside source control.
-WEBHOOK_SECRET = os.getenv("DEMO_WEBHOOK_SECRET", "local-demo-secret-change-me")
+# No source-controlled fallback: configure a unique secret through the environment.
+WEBHOOK_SECRET = os.getenv("DEMO_WEBHOOK_SECRET")
 
 # Demo-only process memory. Data is lost on restart and is not shared across workers.
 processed_event_ids: set[str] = set()
 order_payment_states: dict[str, str] = {}
+ALLOWED_PAYMENT_STATUSES = {"pending", "processing", "paid", "failed", "cancelled"}
 
 
 def verify_signature(raw_body: bytes, supplied_signature: str, secret: str) -> bool:
@@ -39,6 +40,9 @@ async def health() -> dict[str, str]:
 
 @app.post("/webhooks/mock-provider")
 async def receive_mock_webhook(request: Request) -> dict[str, Any]:
+    if not WEBHOOK_SECRET:
+        raise HTTPException(status_code=503, detail="Webhook secret is not configured")
+
     raw_body = await request.body()
     signature = request.headers.get("X-Demo-Signature", "")
 
@@ -50,15 +54,21 @@ async def receive_mock_webhook(request: Request) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid JSON payload") from exc
 
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="JSON payload must be an object")
+
     event_id = payload.get("event_id")
     order_id = payload.get("order_id")
     payment_status = payload.get("payment_status")
 
-    if not all(isinstance(value, str) and value for value in (event_id, order_id, payment_status)):
+    if not all(isinstance(value, str) and value.strip() for value in (event_id, order_id, payment_status)):
         raise HTTPException(
             status_code=400,
-            detail="event_id, order_id and payment_status are required strings",
+            detail="event_id, order_id and payment_status are required non-empty strings",
         )
+
+    if payment_status not in ALLOWED_PAYMENT_STATUSES:
+        raise HTTPException(status_code=400, detail="Unsupported payment_status")
 
     if event_id in processed_event_ids:
         return {"received": True, "duplicate": True, "event_id": event_id}
