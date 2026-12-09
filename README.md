@@ -63,6 +63,8 @@ Tests use test-only secrets injected by the fixture. Never reuse those values ou
 
 - [Architecture overview](docs/architecture.md)
 - [Payment webhook production blueprint](docs/architecture/payment-webhook-production-blueprint.md)
+- [PostgreSQL webhook foundation and migration guide](docs/architecture/postgresql-webhook-foundation.md)
+- [PostgreSQL migration scripts](migrations/postgresql/)
 - [Payment Integration Partner Kit](docs/partnerships/payment-integration-partner-kit.md)
 - [Payment integration service scope](docs/partnerships/payment-integration-services.md)
 - [Merchant integration discovery intake](docs/partnerships/merchant-integration-intake.md)
