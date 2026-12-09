@@ -25,7 +25,7 @@ Run tests:
 ```pytest -q checks.py
 ```
 
-The test module uses the documented local demo secret. For a manual request, compute
+The application intentionally has no hardcoded fallback secret. If `DEMO_WEBHOOK_SECRET` is missing, webhook requests return HTTP 503. The test module sets a test-only secret before importing the app. For a manual request, compute
 `X-Demo-Signature: sha256=<hex HMAC-SHA256 of the exact raw body>`.
 
 ## Important production requirements
