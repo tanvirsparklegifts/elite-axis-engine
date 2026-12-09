@@ -201,3 +201,26 @@ def test_worker_sends_exhausted_delivery_to_dead_letter(payment_db):
             "SELECT delivery_status, lease_owner, last_error FROM webhook_outbox"
         ).fetchone()
     assert row == ("dead_letter", None, "RuntimeError")
+
+def test_worker_schedules_retry_without_leaking_exception_text(payment_db):
+    dsn, _ = payment_db
+    repository = PostgresPaymentWebhookRepository(dsn)
+    asyncio.run(repository.accept_webhook(envelope()))
+    worker = OutboxWorker(
+        repository,
+        RecordingPublisher(fail=True),
+        worker_id="worker-retry",
+        base_retry_seconds=1,
+        max_retry_seconds=2,
+    )
+    assert asyncio.run(worker.run_once()) == 0
+
+    with psycopg.connect(dsn) as conn:
+        row = conn.execute(
+            """
+            SELECT delivery_status, lease_owner, lease_expires_at IS NULL,
+                   attempts, last_error, available_at > now()
+            FROM webhook_outbox
+            """
+        ).fetchone()
+    assert row == ("pending", None, True, 1, "RuntimeError", True)
