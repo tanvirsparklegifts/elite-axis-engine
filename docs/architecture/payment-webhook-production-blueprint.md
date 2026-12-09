@@ -63,7 +63,7 @@ CREATE TABLE payment_transactions (
     amount_minor BIGINT NOT NULL CHECK (amount_minor >= 0),
     currency CHAR(3) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE UNIQUE INDEX payment_transactions_provider_ref_uq
