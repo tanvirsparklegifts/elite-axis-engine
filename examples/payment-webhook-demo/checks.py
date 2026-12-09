@@ -1,12 +1,15 @@
 import hashlib
 import hmac
 import json
+import os
+
+SECRET = "local-demo-secret-change-me"
+os.environ["DEMO_WEBHOOK_SECRET"] = SECRET
 
 from fastapi.testclient import TestClient
 
 from app import app, order_payment_states, processed_event_ids
 
-SECRET = "local-demo-secret-change-me"
 client = TestClient(app)
 
 
@@ -46,3 +49,10 @@ def test_duplicate_event_is_idempotent():
     second = client.post("/webhooks/mock-provider", content=body, headers=headers)
     assert first.status_code == second.status_code == 200
     assert second.json()["duplicate"] is True
+
+
+def test_rejects_unsupported_payment_status():
+    payload = {"event_id": "evt_2", "order_id": "ord_2", "payment_status": "refunded-ish"}
+    body, headers = signed_headers(payload)
+    response = client.post("/webhooks/mock-provider", content=body, headers=headers)
+    assert response.status_code == 400
