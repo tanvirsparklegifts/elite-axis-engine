@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 
 import pytest
 
@@ -104,7 +105,7 @@ def test_rejects_regressive_transition_and_rolls_back_event():
     assert client.get("/demo/orders/ord_terminal").json()["payment_status"] == "paid"
 
     # The rejected event was rolled back and is not incorrectly marked as processed.
-    with __import__("sqlite3").connect(os.environ["DEMO_DB_PATH"]) as connection:
+    with sqlite3.connect(os.environ["DEMO_DB_PATH"]) as connection:
         count = connection.execute(
             "SELECT COUNT(*) FROM processed_webhook_events WHERE event_id = ?",
             ("evt_stale",),
