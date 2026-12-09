@@ -64,11 +64,10 @@ def test_accept_webhook_is_atomic_and_duplicate_safe(payment_db):
     repository = PostgresPaymentWebhookRepository(dsn)
     event = envelope("duplicate-event")
 
-    first, second = asyncio.run(
-        _accept_twice(repository, event)
-    )
-    assert first.duplicate is False
-    assert second.duplicate is True
+    results = asyncio.run(_accept_twice(repository, event))
+    assert sorted(result.duplicate for result in results) == [False, True]
+    first = next(result for result in results if not result.duplicate)
+    second = next(result for result in results if result.duplicate)
     assert first.inbox_id == second.inbox_id
     assert count_rows(dsn, "webhook_inbox") == 1
     assert count_rows(dsn, "webhook_outbox") == 1
