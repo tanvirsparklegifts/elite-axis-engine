@@ -59,6 +59,10 @@ PYTHONPATH=. python -m pytest -q
 
 Tests use test-only secrets injected by the fixture. Never reuse those values outside the test suite.
 
+## Identity and authentication
+
+- [Tenant Identity and Authentication](docs/architecture/tenant-identity-and-authentication.md) — PostgreSQL tenant membership, administrator bootstrap, and login API.
+
 ## Production readiness
 
 - [Production Readiness Roadmap](docs/roadmap/production-readiness.md) — verified scope, production blockers, and release gates.
