@@ -7,7 +7,8 @@ A sandbox-only FastAPI example demonstrating:
 - Durable event-ID deduplication using a SQLite unique key.
 - Atomic persistence of the accepted event and order payment-state update.
 - A minimal order payment-state lookup endpoint.
-- Tests for invalid signatures, successful events, and duplicate delivery.
+- Explicit payment-state transition guards; stale/regressive signed events are acknowledged and recorded without changing the order, preventing provider retry loops.
+- Tests for invalid signatures, successful events, duplicate delivery, and rejected state transitions.
 
 ## Run locally
 
@@ -41,7 +42,7 @@ Before production use:
 3. Atomically persist the event and update the order, or use a transactional inbox/outbox pattern.
 4. Acknowledge quickly only after durable acceptance; process non-critical downstream work asynchronously.
 5. Add bounded retries, exponential backoff, dead-letter handling, replay protection, and operational alerting.
-6. Validate event schemas and allowed state transitions; never trust client-supplied payment status.
+6. Validate event schemas and allowed state transitions; never trust client-supplied payment status. The demo permits pending → processing/paid/failed/cancelled and processing → paid/failed/cancelled; paid, failed, and cancelled are terminal in this simplified example. A stale/regressive signed event is durably recorded and acknowledged with `ignored: true`, leaving the order unchanged so a provider does not retry it indefinitely. Refunds and reversals require separate provider-specific event/state modelling.
 7. Reconcile orders against the provider's authenticated API when appropriate.
 8. Add authentication, rate limiting, structured audit logs, secret rotation, monitoring, and provider-specific integration tests.
 

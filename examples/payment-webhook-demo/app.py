@@ -16,6 +16,13 @@ app = FastAPI(title="EliteAxis Payment Webhook Demo", version="0.2.0")
 
 WEBHOOK_SECRET = os.getenv("DEMO_WEBHOOK_SECRET")
 ALLOWED_PAYMENT_STATUSES = {"pending", "processing", "paid", "failed", "cancelled"}
+ALLOWED_STATUS_TRANSITIONS = {
+    "pending": {"pending", "processing", "paid", "failed", "cancelled"},
+    "processing": {"processing", "paid", "failed", "cancelled"},
+    "paid": {"paid"},
+    "failed": {"failed"},
+    "cancelled": {"cancelled"},
+}
 PROVIDER_NAME = "mock-provider"
 
 
@@ -59,8 +66,8 @@ def verify_signature(raw_body: bytes, supplied_signature: str, secret: str) -> b
     return hmac.compare_digest(expected_digest, supplied_digest)
 
 
-def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -> bool:
-    """Atomically persist an event and order update; return True for duplicates."""
+def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -> tuple[bool, bool]:
+    """Persist an event and valid order update; return (duplicate, ignored)."""
     initialize_database()
     connection = sqlite3.connect(database_path(), timeout=10)
     try:
@@ -72,20 +79,36 @@ def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -
             )
         except sqlite3.IntegrityError:
             connection.rollback()
-            return True
+            return True, False
 
-        connection.execute(
-            """
-            INSERT INTO demo_orders (order_id, payment_status)
-            VALUES (?, ?)
-            ON CONFLICT(order_id) DO UPDATE SET
-                payment_status = excluded.payment_status,
-                updated_at = CURRENT_TIMESTAMP
-            """,
-            (order_id, payment_status),
-        )
+        current = connection.execute(
+            "SELECT payment_status FROM demo_orders WHERE order_id = ?",
+            (order_id,),
+        ).fetchone()
+
+        if current is not None:
+            current_status = current[0]
+            if payment_status not in ALLOWED_STATUS_TRANSITIONS.get(current_status, set()):
+                # Record the signed event so provider retries do not loop forever.
+                # The order remains unchanged and can be reconciled separately.
+                connection.commit()
+                return False, True
+            connection.execute(
+                """
+                UPDATE demo_orders
+                SET payment_status = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE order_id = ?
+                """,
+                (payment_status, order_id),
+            )
+        else:
+            connection.execute(
+                "INSERT INTO demo_orders (order_id, payment_status) VALUES (?, ?)",
+                (order_id, payment_status),
+            )
+
         connection.commit()
-        return False
+        return False, False
     except Exception:
         connection.rollback()
         raise
@@ -130,8 +153,13 @@ async def receive_mock_webhook(request: Request) -> dict[str, Any]:
     if payment_status not in ALLOWED_PAYMENT_STATUSES:
         raise HTTPException(status_code=400, detail="Unsupported payment_status")
 
-    duplicate = persist_event_and_order(event_id, order_id, payment_status)
-    return {"received": True, "duplicate": duplicate, "event_id": event_id}
+    duplicate, ignored = persist_event_and_order(event_id, order_id, payment_status)
+    return {
+        "received": True,
+        "duplicate": duplicate,
+        "ignored": ignored,
+        "event_id": event_id,
+    }
 
 
 @app.get("/demo/orders/{order_id}")
