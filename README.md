@@ -59,6 +59,10 @@ PYTHONPATH=. python -m pytest -q
 
 Tests use test-only secrets injected by the fixture. Never reuse those values outside the test suite.
 
+## Production readiness
+
+- [Production Readiness Roadmap](docs/roadmap/production-readiness.md) — verified scope, production blockers, and release gates.
+
 ## Architecture and partnership materials
 
 - [Architecture overview](docs/architecture.md)
