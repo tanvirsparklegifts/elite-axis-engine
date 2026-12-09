@@ -26,6 +26,8 @@ def test_parser_normalizes_rows_and_ignores_unapproved_columns():
     b"",
     b"provider_transaction_id,transaction_type\ntxn-1,payment\n",
     b"provider_transaction_id,provider_transaction_id,transaction_type,transaction_status,amount_minor,currency,occurred_at\ntxn-1,txn-1,payment,succeeded,1,BDT,2026-12-09T10:00:00Z\n",
+    b"provider_transaction_id,provider_transaction_id ,transaction_type,transaction_status,amount_minor,currency,occurred_at\ntxn-1,txn-1,payment,succeeded,1,BDT,2026-12-09T10:00:00Z\n",
+    b"provider_transaction_id,,transaction_type,transaction_status,amount_minor,currency,occurred_at\ntxn-1,,payment,succeeded,1,BDT,2026-12-09T10:00:00Z\n",
     b"provider_transaction_id,transaction_type,transaction_status,amount_minor,currency,occurred_at\ntxn-1,payment,succeeded,-1,BDT,2026-12-09T10:00:00Z\n",
     b"provider_transaction_id,transaction_type,transaction_status,amount_minor,currency,occurred_at\ntxn-1,payment,succeeded,1,BDT,2026-12-09T10:00:00\n",
 ])
