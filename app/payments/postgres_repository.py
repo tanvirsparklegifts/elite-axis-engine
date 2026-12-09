@@ -20,6 +20,14 @@ class LeaseLostError(RuntimeError):
     """Raised when a worker attempts to mutate a message without its active lease."""
 
 
+class TenantBoundaryViolation(RuntimeError):
+    """Raised when an idempotency key is presented for a different tenant."""
+
+
+class WebhookConflictError(RuntimeError):
+    """Raised when a repeated provider event ID has a different payload digest."""
+
+
 class PostgresPaymentWebhookRepository:
     """Connection-per-operation repository; inject a DSN, never a request-supplied DSN."""
 
@@ -60,7 +68,7 @@ class PostgresPaymentWebhookRepository:
                     existing = await (
                         await conn.execute(
                             """
-                            SELECT id FROM webhook_inbox
+                            SELECT id, tenant_id, payload_sha256 FROM webhook_inbox
                             WHERE provider = %s AND provider_account_ref = %s
                               AND environment = %s AND provider_event_id = %s
                             """,
@@ -74,6 +82,10 @@ class PostgresPaymentWebhookRepository:
                     ).fetchone()
                     if existing is None:
                         raise RuntimeError("duplicate webhook row disappeared during lookup")
+                    if existing[1] != envelope.tenant_id:
+                        raise TenantBoundaryViolation("provider event is already bound to another tenant")
+                    if existing[2].strip() != envelope.payload_sha256:
+                        raise WebhookConflictError("provider event ID was repeated with a different payload digest")
                     return InboxAcceptResult(inbox_id=existing[0], duplicate=True)
 
                 await conn.execute(
