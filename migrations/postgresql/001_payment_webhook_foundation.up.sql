@@ -14,13 +14,14 @@ CREATE TABLE payment_orders (
     ),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (tenant_id, merchant_order_ref)
+    UNIQUE (tenant_id, merchant_order_ref),
+    UNIQUE (tenant_id, id)
 );
 
 CREATE TABLE payment_transactions (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
-    order_id UUID NOT NULL REFERENCES payment_orders(id) ON DELETE RESTRICT,
+    order_id UUID NOT NULL,
     provider TEXT NOT NULL CHECK (length(trim(provider)) > 0),
     provider_account_ref TEXT NOT NULL CHECK (length(trim(provider_account_ref)) > 0),
     environment TEXT NOT NULL CHECK (environment IN ('sandbox', 'live')),
@@ -36,7 +37,9 @@ CREATE TABLE payment_transactions (
     amount_minor BIGINT NOT NULL CHECK (amount_minor >= 0),
     currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (tenant_id, order_id) REFERENCES payment_orders(tenant_id, id) ON DELETE RESTRICT,
+    UNIQUE (tenant_id, id)
 );
 
 CREATE UNIQUE INDEX payment_transactions_provider_ref_uq
@@ -63,7 +66,8 @@ CREATE TABLE webhook_inbox (
     processed_at TIMESTAMPTZ,
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     last_error TEXT,
-    UNIQUE (provider, provider_account_ref, environment, provider_event_id)
+    UNIQUE (provider, provider_account_ref, environment, provider_event_id),
+    UNIQUE (tenant_id, id)
 );
 
 CREATE INDEX webhook_inbox_pending_idx
@@ -72,7 +76,7 @@ CREATE INDEX webhook_inbox_pending_idx
 
 CREATE TABLE webhook_outbox (
     id UUID PRIMARY KEY,
-    inbox_id UUID NOT NULL REFERENCES webhook_inbox(id) ON DELETE RESTRICT,
+    inbox_id UUID NOT NULL,
     tenant_id UUID NOT NULL,
     topic TEXT NOT NULL CHECK (length(trim(topic)) > 0),
     payload JSONB NOT NULL,
@@ -88,6 +92,7 @@ CREATE TABLE webhook_outbox (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     published_at TIMESTAMPTZ,
     UNIQUE (inbox_id, topic),
+    FOREIGN KEY (tenant_id, inbox_id) REFERENCES webhook_inbox(tenant_id, id) ON DELETE RESTRICT,
     CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
     CHECK (delivery_status = 'processing' OR lease_owner IS NULL)
 );
@@ -102,8 +107,8 @@ CREATE TABLE payment_reconciliation_mismatches (
     provider TEXT NOT NULL,
     provider_account_ref TEXT NOT NULL,
     environment TEXT NOT NULL CHECK (environment IN ('sandbox', 'live')),
-    order_id UUID REFERENCES payment_orders(id) ON DELETE RESTRICT,
-    transaction_id UUID REFERENCES payment_transactions(id) ON DELETE RESTRICT,
+    order_id UUID,
+    transaction_id UUID,
     mismatch_type TEXT NOT NULL,
     local_snapshot JSONB NOT NULL,
     provider_snapshot JSONB NOT NULL,
@@ -112,7 +117,9 @@ CREATE TABLE payment_reconciliation_mismatches (
     ),
     detected_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     resolved_at TIMESTAMPTZ,
-    resolution_note TEXT
+    resolution_note TEXT,
+    FOREIGN KEY (tenant_id, order_id) REFERENCES payment_orders(tenant_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY (tenant_id, transaction_id) REFERENCES payment_transactions(tenant_id, id) ON DELETE RESTRICT
 );
 
 CREATE INDEX payment_reconciliation_open_idx
