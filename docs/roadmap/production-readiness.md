@@ -15,6 +15,8 @@ The following capabilities exist in the repository and are covered by the curren
 - Idempotent statement import scoped by tenant, provider, provider account, environment, and file digest.
 - Reconciliation mismatch persistence, explicit complete-period coverage attestation, and tenant-scoped mismatch status transitions.
 - Append-only resolution history with actor UUID, status transition, and required operator note.
+- Tenant-scoped PostgreSQL identity, database-backed login, JWT authentication, and role-protected mismatch review/resolution APIs.
+- Login throttling with independent sliding-window buckets for source IP and normalized account identifier, plus unit/API tests.
 - PostgreSQL 16 integration tests in GitHub Actions, including concurrency and migration coverage.
 
 A passing CI run validates the tested code paths in the CI environment only. It does not establish production deployment, PSP certification, regulatory compliance, or live settlement correctness.
@@ -25,7 +27,7 @@ These items are deliberately not represented as complete:
 
 1. **Provider selection and approval:** no provider-specific integration is certified. A provider partner/referral account is not the same as an API integration approval or merchant-processing agreement.
 2. **Provider adapter:** no selected PSP's official API, webhook signature rules, idempotency behavior, refund/reversal semantics, settlement report, or sandbox has been implemented and verified.
-3. **Identity and tenant authorization:** PostgreSQL tenant/user/membership tables, an operator-only tenant-admin bootstrap CLI, and a database-backed 15-minute JWT login endpoint now exist. JWT verification and role-checking primitives validate issuer, audience, expiry, tenant UUID, and allowlisted roles. Production identity-provider integration, MFA, password recovery, login rate limiting, and route-by-route authorization remain pending. Repository tenant filters alone are not an API authorization boundary.
+3. **Identity and tenant authorization:** database-backed tenant membership and 15-minute JWT login exist. Login throttling is process-local and is only an application-layer safety net; distributed edge/gateway limits, MFA or managed identity, password recovery, account lifecycle controls, and signing-key rotation remain pending.
 4. **Application API:** tenant login and authenticated mismatch list/resolution APIs now exist. Merchant checkout, webhook ingestion, secure statement upload, and broader merchant configuration APIs are not exposed.
 5. **Infrastructure:** no approved production PostgreSQL instance, secret manager, secure statement-delivery path, deployed worker, scheduler, alerting, backup/restore procedure, or disaster-recovery plan is configured.
 6. **Security and compliance:** no independent security review, provider certification, PCI scope assessment, privacy/data-processing review, retention schedule, or incident-response procedure has been completed.
@@ -50,11 +52,12 @@ These items are deliberately not represented as complete:
 - Select and configure a trusted identity issuer and protect its signing keys.
 - Configure the managed identity/database environment and run migrations 001-004.
 - Provision the first tenant administrator using the trusted CLI; never expose bootstrap through HTTP.
-- Add login rate limiting, MFA or managed identity, password recovery, and account lifecycle controls.
+- Add distributed login rate limiting at the trusted edge/gateway; the current in-process limiter is not sufficient for multi-worker or multi-instance deployments.
+- Add MFA or managed identity, password recovery, and account lifecycle controls.
 - Wire auth dependencies into each route and prove cross-tenant isolation in API-level tests; token claims must only be issued after server-side membership checks.
 - Enforce tenant membership and permission checks at every API boundary; never accept a tenant ID from a request as proof of access.
 - Add authenticated APIs for merchant integration configuration, webhook status, and secure statement upload. Tenant-scoped mismatch review and resolution endpoints now exist.
-- Add request limits, file scanning/validation, secure upload handling, rate limiting, and audit logging.
+- Add request limits, file scanning/validation, secure upload handling, and audit logging.
 
 ### Gate 4 — Infrastructure and release
 - Provision managed PostgreSQL and managed secrets outside source control.
@@ -62,6 +65,12 @@ These items are deliberately not represented as complete:
 - Add a secure provider statement delivery workflow, scheduled reconciliation, monitoring, alerting, backups, and restore drills.
 - Complete provider UAT/certification and independent security/privacy review.
 - Release to one controlled pilot merchant before wider availability.
+
+## Login throttling behavior
+
+The login endpoint applies independent sliding windows: 30 attempts per source IP per 60 seconds and 10 attempts per normalized account per 900 seconds. Both buckets must permit the request. The source address comes from the ASGI connection peer; client-supplied forwarding headers are ignored. Requests over either limit receive a generic HTTP 429 response.
+
+The limiter stores counters in process memory. It resets on restart and is not shared between workers or instances. Production must add a trusted edge/gateway limiter (and preferably a shared distributed limiter) with proxy trust configured only for the actual deployment topology. Do not treat this control as complete brute-force protection.
 
 ## Explicit non-goals
 
