@@ -1,6 +1,7 @@
 -- 003_reconciliation_coverage_and_resolution.down.sql
 -- Review retained audit/history data before applying this rollback.
 DROP TABLE IF EXISTS payment_reconciliation_resolution_events;
+ALTER TABLE payment_reconciliation_mismatches DROP CONSTRAINT IF EXISTS payment_reconciliation_mismatches_tenant_id_id_uq;
 DROP FUNCTION IF EXISTS prevent_payment_reconciliation_resolution_event_mutation();
 DROP INDEX IF EXISTS payment_transactions_provider_occurred_idx;
 ALTER TABLE payment_statement_imports
