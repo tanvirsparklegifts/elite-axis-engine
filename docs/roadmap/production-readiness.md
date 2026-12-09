@@ -26,7 +26,7 @@ These items are deliberately not represented as complete:
 1. **Provider selection and approval:** no provider-specific integration is certified. A provider partner/referral account is not the same as an API integration approval or merchant-processing agreement.
 2. **Provider adapter:** no selected PSP's official API, webhook signature rules, idempotency behavior, refund/reversal semantics, settlement report, or sandbox has been implemented and verified.
 3. **Identity and tenant authorization:** PostgreSQL tenant/user/membership tables, an operator-only tenant-admin bootstrap CLI, and a database-backed 15-minute JWT login endpoint now exist. JWT verification and role-checking primitives validate issuer, audience, expiry, tenant UUID, and allowlisted roles. Production identity-provider integration, MFA, password recovery, login rate limiting, and route-by-route authorization remain pending. Repository tenant filters alone are not an API authorization boundary.
-4. **Application API:** no merchant-facing checkout, webhook ingestion, statement upload, or reconciliation operations API is exposed.
+4. **Application API:** tenant login and authenticated mismatch list/resolution APIs now exist. Merchant checkout, webhook ingestion, secure statement upload, and broader merchant configuration APIs are not exposed.
 5. **Infrastructure:** no approved production PostgreSQL instance, secret manager, secure statement-delivery path, deployed worker, scheduler, alerting, backup/restore procedure, or disaster-recovery plan is configured.
 6. **Security and compliance:** no independent security review, provider certification, PCI scope assessment, privacy/data-processing review, retention schedule, or incident-response procedure has been completed.
 7. **Commercial operations:** provider partner terms, client contracts, pricing, support SLA, and referral commission eligibility must be confirmed in writing before making commercial claims.
@@ -53,7 +53,7 @@ These items are deliberately not represented as complete:
 - Add login rate limiting, MFA or managed identity, password recovery, and account lifecycle controls.
 - Wire auth dependencies into each route and prove cross-tenant isolation in API-level tests; token claims must only be issued after server-side membership checks.
 - Enforce tenant membership and permission checks at every API boundary; never accept a tenant ID from a request as proof of access.
-- Add authenticated APIs for merchant integration configuration, webhook status, statement import, mismatch review, and resolution.
+- Add authenticated APIs for merchant integration configuration, webhook status, and secure statement upload. Tenant-scoped mismatch review and resolution endpoints now exist.
 - Add request limits, file scanning/validation, secure upload handling, rate limiting, and audit logging.
 
 ### Gate 4 — Infrastructure and release
