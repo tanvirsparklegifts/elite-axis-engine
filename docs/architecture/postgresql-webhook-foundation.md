@@ -24,13 +24,13 @@ This is a provider-neutral schema and repository contract. It does not connect t
 
 ## Migration execution
 
-No PostgreSQL service or credentials are configured in this repository, so these migrations have not been applied to a database. Before applying them, use an isolated disposable PostgreSQL database and a migration runner that records applied versions. Verify both apply and rollback, constraints, partial indexes, and concurrent worker claims. Never run the down migration against retained financial/audit data without an approved retention decision.
+GitHub Actions provisions a disposable PostgreSQL 16 service for the integration suite. The suite applies and rolls back the migration, exercises concurrent duplicate-event insertion, verifies inbox/outbox transaction rollback, checks `FOR UPDATE SKIP LOCKED` exclusivity and lease-owner enforcement, and verifies retry/dead-letter state constraints. This is CI validation only; no persistent database has been provisioned. Never run the down migration against retained financial/audit data without an approved retention decision.
 
 ## Remaining implementation gates
 
 - Select a PSP and review its official API/webhook documentation and sandbox.
 - Confirm merchant/tenant identity model and event ID uniqueness scope.
-- Add a PostgreSQL driver, connection-pool lifecycle, concrete repository, and migration runner.
-- Add real PostgreSQL integration tests for atomic inbox/outbox writes, duplicate delivery races, worker leases, lease expiry, retry, and dead-letter.
+- Add a connection-pool lifecycle, concrete repository, and versioned migration runner.
+- Extend PostgreSQL integration tests against the concrete worker implementation, including lease expiry and retry backoff/jitter.
 - Add consumer idempotency and reconciliation job implementation.
 - Complete security, retention, observability, and merchant sandbox UAT before any production release.
