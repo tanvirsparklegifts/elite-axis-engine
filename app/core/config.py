@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "EliteAxis Global Engine"
     VERSION: str = "4.1.5-hardened"
     API_V1_STR: str = "/api/v1"
+    JWT_ISSUER: str = "eliteaxis-auth-service"
+    JWT_AUDIENCE: str = "eliteaxis-api"
 
     SECRET_KEY: str = ""
     VAULT_ENCRYPTION_KEY: str = ""
