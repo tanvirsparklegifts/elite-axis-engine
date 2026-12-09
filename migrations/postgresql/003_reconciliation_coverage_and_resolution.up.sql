@@ -30,6 +30,9 @@ CREATE INDEX payment_transactions_provider_occurred_idx
     ON payment_transactions (tenant_id, provider, provider_account_ref, environment, provider_occurred_at)
     WHERE provider_occurred_at IS NOT NULL;
 
+ALTER TABLE payment_reconciliation_mismatches
+    ADD CONSTRAINT payment_reconciliation_mismatches_tenant_id_id_uq UNIQUE (tenant_id, id);
+
 CREATE TABLE payment_reconciliation_resolution_events (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
