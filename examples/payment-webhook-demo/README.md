@@ -4,7 +4,7 @@ A sandbox-only FastAPI example demonstrating:
 
 - HMAC-SHA256 verification against the exact raw request body.
 - Constant-time digest comparison.
-- Event-ID idempotency for duplicate webhook deliveries.
+- Durable event-ID deduplication using a SQLite unique key.\n- Atomic persistence of the accepted event and order payment-state update.
 - A minimal order payment-state lookup endpoint.
 - Tests for invalid signatures, successful events, and duplicate delivery.
 
@@ -17,6 +17,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install fastapi uvicorn pytest httpx
 export DEMO_WEBHOOK_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+export DEMO_DB_PATH="./payment_demo.sqlite3"
 uvicorn app:app --reload
 ```
 
@@ -43,4 +44,4 @@ Before production use:
 7. Reconcile orders against the provider's authenticated API when appropriate.
 8. Add authentication, rate limiting, structured audit logs, secret rotation, monitoring, and provider-specific integration tests.
 
-The in-memory idempotency set is lost on restart and is unsafe across multiple workers. The demo does not create charges, collect credentials, store card data, or receive/hold funds. All real transactions must remain directly between the merchant and its authorized payment provider.
+SQLite storage survives application restarts on the same persistent disk and uses a unique `(provider, event_id)` key plus a transaction for the event/order write. SQLite is a single-node demo store, not a recommended multi-instance production database; use managed PostgreSQL with transactional constraints and a durable queue for production. The demo does not create charges, collect credentials, store card data, or receive/hold funds. All real transactions must remain directly between the merchant and its authorized payment provider.
