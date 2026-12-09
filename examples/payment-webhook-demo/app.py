@@ -26,7 +26,6 @@ ALLOWED_STATUS_TRANSITIONS = {
 PROVIDER_NAME = "mock-provider"
 
 
-
 def database_path() -> str:
     path = os.getenv("DEMO_DB_PATH", "payment_demo.sqlite3")
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -80,7 +79,7 @@ def persist_event_and_order(event_id: str, order_id: str, payment_status: str) -
             )
         except sqlite3.IntegrityError:
             connection.rollback()
-            return True
+            return True, False
 
         current = connection.execute(
             "SELECT payment_status FROM demo_orders WHERE order_id = ?",
