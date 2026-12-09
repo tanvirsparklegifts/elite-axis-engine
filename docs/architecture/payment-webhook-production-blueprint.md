@@ -64,8 +64,11 @@ CREATE TABLE payment_transactions (
     currency CHAR(3) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (provider, provider_transaction_id)
 );
+
+CREATE UNIQUE INDEX payment_transactions_provider_ref_uq
+    ON payment_transactions (provider, provider_transaction_id)
+    WHERE provider_transaction_id IS NOT NULL AND provider_transaction_id <> '';
 
 CREATE TABLE webhook_inbox (
     id UUID PRIMARY KEY,
@@ -90,7 +93,12 @@ CREATE TABLE webhook_outbox (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     published_at TIMESTAMPTZ,
     attempts INTEGER NOT NULL DEFAULT 0,
-    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    locked_by TEXT,
+    lease_expires_at TIMESTAMPTZ,
+    last_error TEXT,
+    UNIQUE (inbox_id, topic),
+    CHECK (attempts >= 0)
 );
 
 CREATE INDEX webhook_inbox_pending_idx
@@ -105,8 +113,8 @@ CREATE INDEX webhook_outbox_pending_idx
 Implementation notes:
 - Use integer minor currency units; never use binary floating-point for money.
 - Confirm each PSP's currency exponent and amount semantics before mapping.
-- A nullable provider transaction ID may need a partial unique index rather than a table-wide unique constraint, depending on PostgreSQL behaviour and provider requirements.
-- Store only the minimum webhook fields needed for processing and audit. Redact access tokens, secrets, cardholder data, and unnecessary personal data before persistence.
+- The provider transaction reference uses a partial unique index so null or empty provider IDs do not collide; confirm the provider's true transaction identity scope.
+- Store only the minimum webhook fields needed for processing and audit. Redact access tokens, secrets, cardholder data, and unnecessary personal data before persistence. If exact raw-body retention is required for dispute/audit evidence, define encryption, access, and retention controls explicitly.
 - The unique inbox key must match the PSP's documented event identity scope. Some providers scope event IDs by account, environment, or connected merchant.
 - Keep refunds, reversals, disputes, and chargebacks as distinct transaction/event types. Do not model them as a simple regression from a terminal `paid` state.
 
@@ -127,8 +135,8 @@ Do not assume all PSPs use HMAC-SHA256 or a header named `X-Demo-Signature`. The
 
 - Verify authenticity before accepting the event into the inbox.
 - Insert the inbox row and initial outbox record in one PostgreSQL transaction.
-- Use `INSERT ... ON CONFLICT` against the documented idempotency key; a conflict is a duplicate, not a second business operation.
-- Claim worker jobs with row locking (for example, `FOR UPDATE SKIP LOCKED`) and bounded leases.
+- Use `INSERT ... ON CONFLICT` against the documented idempotency key; a conflict is a duplicate, not a second business operation. Define a stable downstream idempotency key and require consumers to be idempotent because message delivery is normally at-least-once.
+- Claim worker jobs with row locking (for example, `FOR UPDATE SKIP LOCKED`) and bounded leases; the outbox's `(inbox_id, topic)` uniqueness prevents duplicate publication intents for the same event/topic.
 - Make state changes conditional and transactional. Preserve the original provider event and processing disposition for audit.
 - Use exponential backoff with jitter for transient downstream failures; cap attempts and route exhausted work to a dead-letter/review queue.
 - Keep webhook acknowledgement independent from slow merchant notifications.
